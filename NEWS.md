@@ -1,5 +1,43 @@
 NEWS/ChangeLog for hydroGOF
 
+# Changes in version 0.7-0  30-Apr-2026
+
+## New functions
+        o 'PMR'  : to compute the Proxy for Model Robustness to quantify the temporal stability of model bias, proposed by Royer-Gaspard et al. (2021).
+        o 'JDKGE': to compute the Joint Divergence Kling-Gupta Efficiency, which extends the traditional Kling-Gupta efficiency by incorporating a fourth diagnostic component that evaluates the similarity between the probability distributions of simulated and observed values, proposed by Ficchi et al. (2026).
+        o 'LME'  : to compute the Liu-Mean Efficiency, which evaluates how large the error is compared to the average level of the observations, making it particularly useful in hydrological applications where the mean value is a meaningful scale for evaluating prediction accuracy.
+        o 'LCE'  : to compute the Lee and Choi Efficiency, which jointly assess the correlation, variability, and bias component of the error, while explicitly penalizing imbalances between correlation and variability through two complementary terms (r*Alpha and r/Alpha).
+
+## Bug fixes
+        o 'APFB' : -) Its value is now correctly computed, previously it was not Thanks to Rodrigo Mariano and Héctor Garcés.      
+                   -) New argument 'out.PerYear=FALSE' to define the whether the output should include the annual peak flow bias computed for each individual year or not.
+        o 'sKGE' : The content of 'Details' section in the documentation of this function was fixed, because it previously corresponded to the 'KGElf' function. Equations to summarise 'sKGE' were also added to the documentation. No change was made to the R code, only to the documentation.
+        o 'KGEkm': The second knowable moment K2 (dispersion-related quantity) is now correctly computed using ascending sorted values of 'sim' and 'obs' (previously the knowable moment K2 was computed using unsorted values of 'sim' and 'obs'). The other two components of the 'KGEkm' were previously correctly computed and now continue to do so. 
+
+
+## Enhancements
+        o 'plot2'  : -) now it shows and adaptive time axis for sub-daily zoo objects.
+                     -) to reduce the large amount of metrics shown by default in the legend, the 18 metrics previously shown by default ( c("ME", "MAE", "RMSE", "NRMSE", "PBIAS", "RSR", "rSD", "NSE", "mNSE", "rNSE", "d", "md", "rd", "r", "R2", "bR2", "KGE", "VE") ) were reduced to only 14 ( c( "ME",  "MAE",  "RMSE", "NRMSE", "PBIAS", "NSE", "d", "dr", "r", "R2", "KGE", "LCE", "JDKGE", "VE") )
+        o 'ggof'   : -) now it shows and adaptive time axis for sub-daily zoo objects.
+                     -) now it returns the graphical device to its status before calling this function.
+                     -) to reduce the large amount of metrics shown by default in the legend, the 18 metrics previously shown by default ( c("ME", "MAE", "RMSE", "NRMSE", "PBIAS", "RSR", "rSD", "NSE", "mNSE", "rNSE", "d", "md", "rd", "r", "R2", "bR2", "KGE", "VE") ) were reduced to only 14 ( c( "ME",  "MAE",  "RMSE", "NRMSE", "PBIAS", "NSE", "d", "dr", "r", "R2", "KGE", "LCE", "JDKGE", "VE") )
+        o 'gof'    : -) now it does not compute sKGE, APFB and HFB when sim and obs are annual zoo objects.
+                     -) it now computes the values of the new PMR, JDKGE, LME, and LCE metrics.
+        o 'NRMSE'  : in addition to the standard deviation and the range of observations, now it is possible to normlise the RMSE by the mean and IQRT of observations.
+        o 'pfactor': improved 'Details' section in the documentation, including new equations.
+        o 'rfactor': improved 'Details' section in the documentation, including new equations.
+        o 'HFB'    : -) improved 'Details' section in the documentation, including new equations.
+                     -) it mathematical formualtion was completly changed, in order to make it more compatible with APFB and PBIAS, with an optimum value in 0 and not in 1, as it was previpusly implmented in version 0.6-0.1.
+
+
+## Package files
+        o hydroGOF now has a graphical logo.  
+        o hydroGOF now has a webpage (https://hzambran.github.io/hydroGOF/), created by pkgdown.  
+        o CITATION file : The DOI was changed form the one given by Zotero to the new DOI given by CRAN (10.32614/CRAN.package.hydroGOF) since June 2024.
+        o NAMESPACE file: now imports the 'shiftyears' function of the hydroTSM R package.  
+
+
+
 # Changes in version 0.6-0  08-May-2024
 
 ## New functions

@@ -2,7 +2,7 @@
 %% Part of the hydroGOF R package, https://github.com/hzambran/hydroGOF ; 
 %%                                 https://cran.r-project.org/package=hydroGOF
 %%                                 http://www.rforge.net/hydroGOF/
-%% Copyright 2024-2024 Mauricio Zambrano-Bigiarini
+%% Copyright 2024-2026 Mauricio Zambrano-Bigiarini
 %% Distributed under GPL 2 or late
 
 \name{APFB}
@@ -61,8 +61,14 @@ When an 'NA' value is found at the i-th position in \code{obs} \bold{OR} \code{s
 
 numeric in [1:12] indicating the starting month of the (hydrological) year. Numeric values in [1, 12] represent months in [January, December]. By default \code{start.month=1}.
 }
-  \item{out.PerYear}{
-logical, indicating whether the output of this function has to include the annual peak flow bias obtained for the individual years or not.
+\item{out.PerYear}{
+logical value indicating whether the output should include the annual peak flow bias computed for each individual year or not.\cr
+
+Valid values are:
+
+-) \kbd{FALSE}: the output is a numeric with the mean annual peak flow bias.
+
+-) \kbd{TRUE}: the output is a list including both the overall APFB value and the individual yearly values.
 }
   \item{fun}{
 function to be applied to \code{sim} and \code{obs} in order to obtain transformed values thereof before computing this goodness-of-fit index.
@@ -95,7 +101,28 @@ Valid values of \code{epsilon.type} are:
 \details{
 The annual peak flow bias (APFB; Mizukami et al., 2019) is designed to drive the calibration of hydrological models focused in the reproduction of high-flow events.
 
-The high flow bias (APFB) ranges from 0 to Inf, with an optimal value of 0. Higher values of APFB indicate stronger differences between the high values of \code{sim} and \code{obs}. Essentially, the closer to 0, the more similar the high values of \code{sim} and \code{obs} are. \cr
+In the computation of this index, the annual peak flow is first identified for each hydrological year in both \code{sim} and \code{obs}. The mean of the resulting annual peak flow series is then computed separately for simulated and observed data.
+
+The annual peak flow bias is defined as the absolute relative difference between the mean simulated annual peak flow and the mean observed annual peak flow.
+
+\deqn{APFB = \sqrt{ \left( \frac{\mu_{peak\,Q_s}}{\mu_{peak\,Q_o}} - 1 \right)^2 }}
+
+where:
+
+\itemize{
+
+\item \eqn{\mu_{peak\,Q_s}}: mean of the simulated annual peak flow series
+
+\item \eqn{\mu_{peak\,Q_o}}: mean of the observed annual peak flow series
+
+}
+
+The APFB metric ranges from 0 to \kbd{Inf}. The optimal value is \kbd{0}, indicating perfect agreement between simulated and observed annual peak flows.
+
+Essentially, the closer to 0, the more similar the magnitude of simulated and observed annual peak flows.
+
+Because APFB focuses exclusively on annual maxima, it is particularly suitable for calibration tasks targeting flood estimation, extreme-flow simulation, or infrastructure design applications. However, because APFB evaluates only annual maxima, it does not assess overall hydrograph dynamics and is typically used in combination with complementary metrics (e.g., KGE or NSE) when broader performance evaluation is required.
+
 }
 \value{
 If \code{out.PerYear=FALSE}: numeric with the mean annual peak flow bias between \code{sim} and \code{obs}. If \code{sim} and \code{obs} are matrices, the output value is a vector, with the  mean annual peak flow bias between each column of \code{sim} and \code{obs}.
@@ -125,7 +152,7 @@ The missing values in \code{obs} and \code{sim} are removed before the computati
 %% ~Make other sections like Warning with \section{Warning }{....} ~
 
 \seealso{
-\code{\link{NSE}}, \code{\link{wNSE}}, \code{\link{wsNSE}}, \code{\link{HFB}}, \code{\link{gof}}, \code{\link{ggof}}
+\code{\link{NSE}}, \code{\link{wNSE}}, \code{\link{wsNSE}}, \code{\link{HFB}}, \code{\link{JDKGE}}, \code{\link{PMR}}, \code{\link{gof}}, \code{\link{ggof}}
 }
 \examples{
 ##################
@@ -149,7 +176,7 @@ NSE(sim=sim, obs=obs)
 # Weighted Nash-Sutcliffe efficiency (Hundecha and Bardossy, 2004)
 wNSE(sim=sim, obs=obs)
 
-# APFB (Garcia et al., 2017):
+# APFB (Mizukami et al., 2019):
 APFB(sim=sim, obs=obs)
 
 ##################
@@ -166,8 +193,8 @@ APFB(sim=sim, obs=obs)
 
 ##################
 # Example 3: APFB for simulated values created equal to the observed values and then 
-#            random noise is added only to high flows, i.e., those equal or higher than 
-#            the quantile 0.9 of the observed values.
+#            random noise is added only to high flows, i.e., those equal or higher 
+#            than the quantile 0.9 of the observed values.
 
 sim           <- obs
 hQ.thr        <- quantile(obs, probs=0.9, na.rm=TRUE)
@@ -180,8 +207,8 @@ APFB(sim=sim, obs=obs)
 
 ##################
 # Example 4: APFB for simulated values created equal to the observed values and then 
-#            random noise is added only to high flows, i.e., those equal or higher than 
-#            the quantile 0.9 of the observed values and applying (natural) 
+#            random noise is added only to high flows, i.e., those equal or higher  
+#            than the quantile 0.9 of the observed values and applying (natural) 
 #            logarithm to 'sim' and 'obs' during computations.
 
 APFB(sim=sim, obs=obs, fun=log)
@@ -194,8 +221,8 @@ APFB(sim=lsim, obs=lobs)
 
 ##################
 # Example 5: APFB for simulated values created equal to the observed values and then 
-#            random noise is added only to high flows, i.e., those equal or higher than 
-#            the quantile 0.9 of the observed values and applying a 
+#            random noise is added only to high flows, i.e., those equal or higher  
+#            than the quantile 0.9 of the observed values and applying a 
 #            user-defined function to 'sim' and 'obs' during computations
 
 fun1 <- function(x) {sqrt(x+1)}

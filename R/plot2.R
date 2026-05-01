@@ -2,7 +2,7 @@
 # Part of the hydroGOF R package, https://github.com/hzambran/hydroGOF ; 
 #                                 https://cran.r-project.org/package=hydroGOF
 #                                 http://www.rforge.net/hydroGOF/
-# Copyright 2010-2024 Mauricio Zambrano-Bigiarini
+# Copyright 2010-2026 Mauricio Zambrano-Bigiarini
 # Distributed under GPL 2 or later
 
 ################################################################################
@@ -21,6 +21,8 @@
 #          06-Aug-2017                                                         #
 #          28-Dec-2022                                                         #
 #          22-Mar-2024 ; 23-Mar-204 ; 08-May-2024                              #
+#          01-Nov-2025                                                         #   
+#          29-Apr-2026                                                         #                         
 ################################################################################
                 
 plot2 <- function (x, y, 
@@ -40,9 +42,9 @@ plot2 <- function (x, y,
                    
                    gof.leg= FALSE, 
                    gof.digits=2, 
-                   gofs=c("ME" , "MAE" , "RMSE", "NRMSE", "PBIAS", "RSR", "rSD", 
-                         "NSE", "mNSE", "rNSE",     "d",    "md",  "rd",   "r", 
-                         "R2",   "bR2", "KGE" ,    "VE"),
+                   gofs=c( "ME",  "MAE",  "RMSE", "NRMSE", "PBIAS", 
+                          "NSE",    "d",    "dr",     "r",    "R2",  
+                          "KGE",  "LCE", "JDKGE",    "VE"),
                    
                    legend,
                    leg.cex=1,                       
@@ -73,17 +75,35 @@ plot2 <- function (x, y,
   # Checking that the user provided 'y'
   if ( missing(y) ) stop("Missing argument: 'y'")
 
-  # Checking 'gofs'.  'rSpearman' and 'pbiasFDC' are not computed
+  # Checking 'gofs'.  'rSpearman', 'pbiasFDC' and 'PMR' are not computed
   gofs.all=c(   "ME",    "MAE",    "MSE",  "RMSE", "ubRMSE", 
              "NRMSE",  "PBIAS",   "RSR",    "rSD",    "NSE",  
              "mNSE" ,   "rNSE",  "wNSE",  "wsNSE",      "d",     
                 "dr",     "md",    "rd",     "cp",      "r",     
                 "R2",    "bR2",    "VE",    "KGE",  "KGElf",  
-             "KGEnp",  "KGEkm",  "sKGE",   "APFB",    "HFB")  
+             "KGEnp",  "KGEkm", "JDKGE",    "LME",    "LCE", 
+              "sKGE",    "HFB",  "APFB")  
 
   # Removing 'sKGE', 'APFB' and 'HFB' when 'x' and 'y' are not zoo objects
   if ( !( zoo::is.zoo(x) & zoo::is.zoo(y) ) )
     gofs.all <- gofs.all[ -c( (length(gofs.all)-2):(length(gofs.all)) ) ]
+
+  # Checking the sampling frequency of 'x' and 'y'
+  x.sfreq <- NULL
+  y.sfreq <- NULL
+  if ( zoo::is.zoo(x) & zoo::is.zoo(y) ) {
+    x.sfreq <- hydroTSM::sfreq(x)
+    y.sfreq <- hydroTSM::sfreq(y)
+    if ( x.sfreq != y.sfreq)
+      stop("Invalid arguments: sampling frequency of 'x' and 'y' is not the same ! (", 
+           x.sfreq, " != ", y.sfreq, ")")
+
+    # Removing 'sKGE', 'APFB' and 'HFB' when 'x' and 'y' are annual zoo objects
+    if ( x.sfreq == "annual" ) {
+      index    <- pmatch( c("sKGE", "APFB", "HFB"), gofs.all )
+      gofs.all <- gofs.all[-index]
+    } # IF end
+  } # IF end
 
   # Checking 'gofs' 
   noNms.index <- which( !(gofs %in% gofs.all) )
@@ -211,20 +231,35 @@ plot2 <- function (x, y,
       # Drawing the 'x' axis
       # If the user provided, in some way, valid values for being used as dates, 
       # they will be used, if not, only a numeric index will be used
-      if ( (length(which(!is.na(match(class(x), c("ts", "zoo", "xts") )))) > 0) | 
-           (length(which(!is.na(match(class(y), c("ts", "zoo", "xts") )))) > 0) ) {
-    
-        if ( (length(which(!is.na(match(class(x), c("ts", "zoo", "xts") )))) > 0) ) { 
-          z <- x
-        } else z <- y
-    
-        # Draws ticks in the X axis, but labels only in years
-        drawTimeAxis(z, tick.tstep=tick.tstep, lab.tstep= lab.tstep, lab.fmt=lab.fmt, cex.axis=cex.axis, cex.lab=cex.lab) # hydroTSM::drawTimeAxis
+      if ( !is.null(x.sfreq)  & !is.null(y.sfreq) ) {
 
-        # manually adding a grid
-        grid(nx=NA, ny=NULL)
-        abline(v=time(x)[axTicksByTime(x)], col = "lightgray", lty = "dotted")
+        if ( ( !is.integer( class( time(x) ) ) & !is.integer( class( time(y) ) ) ) ) {
+
+          # if 'x' and 'y' are subdaily ts
+          if (x.sfreq %in% c("minute", "hourly") ) {
+            nmonths <- hydroTSM::mip(from=stats::start(x), to=stats::end(x), out.type="nmbr")
+
+            if (nmonths <= 40) { # 40 months or less
+              if (tick.tstep=="auto") tick.tstep <- "days"
+              if (lab.tstep=="auto") lab.tstep <- "months"
+              if ( is.null(lab.fmt) ) lab.fmt <- "%Y-%b"
+            } else {
+                if (tick.tstep=="auto") tick.tstep <- "months"
+                if (lab.tstep=="auto") lab.tstep <- "years"
+                if ( is.null(lab.fmt) ) lab.fmt <- "%Y"
+              } # ELSE end     
+
+          } # IF end
+
+          # Draws ticks in the X axis, but labels only in years
+          hydroTSM::drawTimeAxis(x, tick.tstep=tick.tstep, lab.tstep= lab.tstep, 
+                               lab.fmt=lab.fmt, cex.axis=cex.axis, cex.lab=cex.lab) 
+
+          # manually adding a grid
+          grid(nx=NA, ny=NULL)
+          abline(v=time(x)[xts::axTicksByTime(x)], col = "lightgray", lty = "dotted")
       
+        } 
       } else { # When 'numeric' or 'integer' values (not 'zoo' or 'xts') are plotted
              Axis(side = 1, labels = TRUE, cex.axis=cex.axis, cex.lab=cex.lab)
              box()
@@ -307,8 +342,10 @@ plot2 <- function (x, y,
    gof.index <- pmatch(gofs, gofs.all)
    gof.index <- gof.index[!is.na(gof.index)]  
    
-   #gof.xy <- gof(sim=as.numeric(x), obs=as.numeric(y), do.spearman=FALSE, do.pbfdc=FALSE, digits=gof.digits, ...)
-   gof.xy <- gof(sim=x, obs=y, do.spearman=FALSE, do.pbfdc=FALSE, digits=gof.digits, ...)
+   ######################
+   # Computing the GoFs #
+   ######################
+   gof.xy <- gof(sim=x, obs=y, do.spearman=FALSE, do.pbfdc=FALSE, do.pmr=FALSE, digits=gof.digits, ...)
 
    gofs.stg  <- gofs.all[gof.index] 
    gofs.num  <- gof.xy[gof.index, 1] 

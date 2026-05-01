@@ -2,7 +2,7 @@
 # Part of the hydroGOF R package, https://github.com/hzambran/hydroGOF ; 
 #                                 https://cran.r-project.org/package=hydroGOF
 #                                 http://www.rforge.net/hydroGOF/
-# Copyright 2009-2024 Mauricio Zambrano-Bigiarini
+# Copyright 2009-2025 Mauricio Zambrano-Bigiarini
 # Distributed under GPL 2 or later
 
 ################################################################################
@@ -16,6 +16,8 @@
 #            15-Oct-2012                                                       #
 #            15-Apr-2013 ; 15-May-2013                                         #
 #            20-Jan-2024 ; 22-Mar-2024 ; 23-Mar-2024 ; 08-May-2024             #
+#            01-Nov-2025                                                       #
+#            26-Apr-2026 ;29-Apr-2026                                          #
 ################################################################################     
                                           
       
@@ -33,9 +35,9 @@ ggof <- function (sim, obs,
                   
                   gof.leg = TRUE, 
                   digits=2, 
-                  gofs=c("ME" , "MAE" , "RMSE", "NRMSE", "PBIAS", "RSR", "rSD", 
-                         "NSE", "mNSE", "rNSE",     "d",    "md",  "rd",   "r", 
-                         "R2",   "bR2", "KGE" ,    "VE"),
+                  gofs=c( "ME",  "MAE",  "RMSE", "NRMSE", "PBIAS", 
+                         "NSE",    "d",    "dr",     "r",    "R2",  
+                         "KGE",  "LCE", "JDKGE",    "VE"),
                   
                   legend,
                   leg.cex=1,
@@ -65,8 +67,12 @@ ggof <- function (sim, obs,
 
   # Saving the current graphical parameter settings,
   # and restoring them on exit
-  #old.par <- par(no.readonly = TRUE)
-  #on.exit(par(old.par))
+  oldpars <- par(no.readonly=TRUE)
+
+  on.exit({
+    layout(1)
+    par(oldpars)
+  }, add=TRUE)
 
   # Checking class 'sim' &'obs'   
   valid.class <- c("xts", "zoo", "numeric", "integer")    
@@ -80,17 +86,37 @@ ggof <- function (sim, obs,
      stop("Invalid argument: 'obs' and 'sim' must have the same length ! (", 
           length(obs), " vs ", length(sim), ")")
 
-  # Checking 'gofs'.  'rSpearman' and 'pbiasFDC' are not computed
+  # Checking 'gofs'.  'rSpearman', 'pbiasFDC' and 'PMR' are not computed
   gofs.all=c(   "ME",    "MAE",    "MSE",  "RMSE", "ubRMSE", 
              "NRMSE",  "PBIAS",   "RSR",    "rSD",    "NSE",  
              "mNSE" ,   "rNSE",  "wNSE",  "wsNSE",      "d",     
                 "dr",     "md",    "rd",     "cp",      "r",     
                 "R2",    "bR2",    "VE",    "KGE",  "KGElf",  
-             "KGEnp",  "KGEkm",  "sKGE",   "APFB",    "HFB")  
+             "KGEnp",  "KGEkm", "JDKGE",    "LME",    "LCE", 
+              "sKGE",    "HFB",  "APFB")   
 
   # Removing 'sKGE', 'APFB' and 'HFB' when 'sim' and 'obs' are not zoo objects
   if ( !( zoo::is.zoo(sim) & zoo::is.zoo(obs) ) )
     gofs.all <- gofs.all[ -c( (length(gofs.all)-2):(length(gofs.all)) ) ]
+
+  # Checking the sampling frequency of 'sim' and 'obs'
+  sim.sfreq <- NULL
+  obs.sfreq <- NULL
+  if ( zoo::is.zoo(sim) & zoo::is.zoo(obs) ) {
+    sim.sfreq <- hydroTSM::sfreq(sim)
+    obs.sfreq <- hydroTSM::sfreq(obs)
+    if ( sim.sfreq != obs.sfreq)
+      stop("Invalid arguments: sampling frequency of 'sim' and 'obs' is not the same ! (", 
+           sim.sfreq, " != ", obs.sfreq, ")")
+  } # IF end
+
+  # Removing 'sKGE', 'APFB' and 'HFB' when 'sim' and 'obs' are annual zoo objects
+  if ( !is.null(sim.sfreq) ) {
+    if ( sim.sfreq == "annual" ) {
+      index    <- pmatch( c("sKGE", "APFB", "HFB"), gofs.all )
+      gofs.all <- gofs.all[-index]
+    } # IF end
+  } # IF end
 
   # Checking 'gofs' 
   noNms.index <- which( !(gofs %in% gofs.all) )
@@ -171,7 +197,7 @@ ggof <- function (sim, obs,
       stop("Invalid argument: 'ftype' must be in c('o', 'dm', 'ma, 'dma', 'seasonal')")
   
   # If 'obs' and 'sim' are not zoo objects, the only possible value for 'ftype' is 'o'     
-  if ( !zoo::is.zoo(sim) & !zoo::is.zoo(sim) ) {
+  if ( !zoo::is.zoo(sim) & !zoo::is.zoo(obs) ) {
      if (!is.na(match(ftype, c("dm", "ma", "dma", "seasonal") ) ) ) 
       message("[ Note: 'sim' & 'obs' are not zoo objects => 'ftype' was changed to 'o' ]")
       ftype <- "o"
@@ -201,6 +227,15 @@ ggof <- function (sim, obs,
          cal.ini=cal.ini, val.ini=val.ini, date.fmt=date.fmt, ...)
          
   } else if (ftype=="dm") {
+
+      # if 'sim' and 'obs' are subdaily ts
+      if (sim.sfreq %in% c("minute", "hourly") ) {
+        sim <- hydroTSM::subdaily2daily(sim, FUN=FUN, na.rm=na.rm)
+        obs <- hydroTSM::subdaily2daily(obs, FUN=FUN, na.rm=na.rm)
+
+        sim.freq <- "daily"
+      } # END IF
+
     
       if (sim.freq != "daily") {      
         stop("Invalid argument: 'sim' has to have a 'daily' sampling frequency")       
@@ -208,9 +243,6 @@ ggof <- function (sim, obs,
           # Generating a Monthly time series
           obs.monthly <- hydroTSM::daily2monthly(obs, FUN, na.rm) 
           sim.monthly <- hydroTSM::daily2monthly(sim, FUN, na.rm)
-          
-          def.par <- par(no.readonly = TRUE) # save default, for resetting... 
-          on.exit(par(def.par)) 
           
           # If the user wants a legend, the screen is split into 2 rows and 2 columns, 
           # where the proportion of width of the 1st column to the 2nd one is 9:2
@@ -255,22 +287,30 @@ ggof <- function (sim, obs,
   } # ELSE if (ftype=="dm") END
   
   else if (ftype=="ma") {
+
+    # if 'sim' and 'obs' are subdaily ts
+    if (sim.sfreq %in% c("minute", "hourly") ) {
+      sim <- hydroTSM::subdaily2daily(sim, FUN=FUN, na.rm=na.rm)
+      obs <- hydroTSM::subdaily2daily(obs, FUN=FUN, na.rm=na.rm)
+
+      sim.freq <- "daily"
+    } # END IF
   
     if  ( is.na( match( sim.freq, c("daily", "monthly") ) ) ) {      
       stop("Invalid argument: the sampling frequency of 'sim' has to be in c('daily', 'monthly'")       
     } else {
         if ( sim.freq == "daily" ) {
            # Generating a Monthly time series 
-           obs <- daily2monthly(obs, FUN, na.rm) # hydroTSM::daily2monthly
-           sim <- daily2monthly(sim, FUN, na.rm) # hydroTSM::daily2monthly
+           obs <- hydroTSM::daily2monthly(obs, FUN, na.rm) # hydroTSM::daily2monthly
+           sim <- hydroTSM::daily2monthly(sim, FUN, na.rm) # hydroTSM::daily2monthly
         } # IF end
         
         # Generating Annual time series
-        obs.annual <- monthly2annual(obs, FUN, na.rm, out.fmt="%Y-%m-%d") # hydroTSM::monthly2annual
-        sim.annual <- monthly2annual(sim, FUN, na.rm, out.fmt="%Y-%m-%d") # hydroTSM::monthly2annual
+        obs.annual <- hydroTSM::monthly2annual(obs, FUN, na.rm, out.fmt="%Y-%m-%d") # hydroTSM::monthly2annual
+        sim.annual <- hydroTSM::monthly2annual(sim, FUN, na.rm, out.fmt="%Y-%m-%d") # hydroTSM::monthly2annual
         
-        def.par <- par(no.readonly = TRUE) # save default, for resetting... 
-        on.exit(par(def.par)) 
+        #def.par <- par(no.readonly = TRUE) # save default, for resetting... 
+        #on.exit(par(def.par)) 
         
         # If the user wants a legend, the screen is split into 2 rows and 2 columns, 
         # where the proportion of width of the 1st column to the 2nd one is 9:2
@@ -312,6 +352,14 @@ ggof <- function (sim, obs,
   } # ELSE if (ftype=="ma") END
   
   else if (ftype=="dma") {
+
+    # if 'sim' and 'obs' are subdaily ts
+    if (sim.sfreq %in% c("minute", "hourly") ) {
+      sim <- hydroTSM::subdaily2daily(sim, FUN=FUN, na.rm=na.rm)
+      obs <- hydroTSM::subdaily2daily(obs, FUN=FUN, na.rm=na.rm)
+
+      sim.freq <- "daily"
+    } # END IF
         
     if (sim.freq != "daily") {      
       stop("Invalid argument: 'sim' has to have a 'daily' sampling frequency")      
@@ -324,8 +372,8 @@ ggof <- function (sim, obs,
           obs.annual <- daily2annual(obs, FUN, na.rm, out.fmt = "%Y-%m-%d") # hydroTSM::daily2annual
           sim.annual <- daily2annual(sim, FUN, na.rm, out.fmt = "%Y-%m-%d") # hydroTSM::daily2annual
           
-          def.par <- par(no.readonly = TRUE) # save default, for resetting... 
-          on.exit(par(def.par)) 
+          #def.par <- par(no.readonly = TRUE) # save default, for resetting... 
+          #on.exit(par(def.par)) 
           
           # If the user wants a legend, the screen is split into 2 rows and 2 columns, 
           # where the proportion of width of the 1st column to the 2nd one is 9:2
@@ -433,8 +481,8 @@ ggof <- function (sim, obs,
           obs.summer <- as.zoo(obs.summer)
           obs.autumm <- as.zoo(obs.autumm)
     
-          def.par <- par(no.readonly = TRUE) # save default, for resetting... 
-          on.exit(par(def.par)) 
+          #def.par <- par(no.readonly = TRUE) # save default, for resetting... 
+          #on.exit(par(def.par)) 
           
           # If the user wants a legend, the screen is split into 2 rows and 2 columns, 
           # where the proportion of width of the 1st column to the 2nd one is 9:2
